@@ -45,12 +45,19 @@ var float cur_anchor_val = na
 var int   cur_anchor_pos = na
 var float cur_slope      = na
 var line  up_primary     = na  // unico rayo (extend.right) vigente del lado alcista
+var int   up_created_bar = na  // barra en la que se creo/reemplazo la primaria vigente
 
 // idem para la linea bajista vigente
 var float cur_anchor_val_dn = na
 var int   cur_anchor_pos_dn = na
 var float cur_slope_dn      = na
 var line  dn_primary        = na  // unico rayo (extend.right) vigente del lado bajista
+var int   dn_created_bar    = na  // barra en la que se creo/reemplazo la primaria vigente
+
+// vencimiento: si pasan mas de (leftbars+rightbars) velas sin que la linea
+// primaria sea reemplazada por un pivote nuevo, se considera "vieja" y se
+// excluye del calculo de la envolvente (la envolvente cae al highest/lowest puro)
+maxLineAge = leftbars + rightbars
 
 // --- 1) chequeo de ruptura, barato: corre TODAS las barras ---
 // al romperse, el rayo primario se congela (deja de extenderse) y queda
@@ -115,6 +122,7 @@ if time >= starttime and pl
                 cur_anchor_pos := up2 - rightbars
                 cur_anchor_val := uv2
                 cur_slope      := (uv1 - uv2) / (up1 - (up2 - rightbars))
+                up_created_bar := bar_index
                 up_primary     := line.new(up2 - rightbars, uv2, up1, uv1, color = utcol, extend = extend.right)
             else
                 line.new(up2 - rightbars, uv2, up1, uv1, color = utcol)
@@ -161,6 +169,7 @@ if time >= starttime and ph
                 cur_anchor_pos_dn := dp2 - rightbars
                 cur_anchor_val_dn := dv2
                 cur_slope_dn      := (dv1 - dv2) / (dp1 - (dp2 - rightbars))
+                dn_created_bar    := bar_index
                 dn_primary        := line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol, extend = extend.right)
             else
                 line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol)
@@ -178,12 +187,17 @@ if not na(cur_anchor_pos_dn) and not na(cur_slope_dn) and bar_index >= cur_ancho
 lowestN  = lowest(low, envLen)
 highestN = highest(high, envLen)
 
-envAlcista = na(trend_series)    ? na : min(lowestN, trend_series)
-envBajista = na(trend_series_dn) ? na : max(highestN, trend_series_dn)
+// linea vieja (sin reemplazo por muchas velas) se excluye del calculo:
+// la envolvente cae al highest/lowest puro hasta que aparezca una linea nueva
+upStale = na(cur_anchor_pos)    ? true : (bar_index - up_created_bar > maxLineAge)
+dnStale = na(cur_anchor_pos_dn) ? true : (bar_index - dn_created_bar > maxLineAge)
 
-// --- estado de tendencia: segun que linea esta vigente; si ambas o ninguna, prevalece la anterior ---
-upActive = not na(trend_series)
-dnActive = not na(trend_series_dn)
+envAlcista = upStale ? lowestN  : min(lowestN, trend_series)
+envBajista = dnStale ? highestN : max(highestN, trend_series_dn)
+
+// --- estado de tendencia: segun que linea esta vigente (no vencida); si ambas o ninguna, prevalece la anterior ---
+upActive = not upStale
+dnActive = not dnStale
 
 var bool isAlcista = na
 if upActive and not dnActive
