@@ -1,0 +1,188 @@
+//@version=4
+study("Linea Tendencia", overlay=true, max_bars_back=4000, max_lines_count=500)
+
+startyear  = 2020
+startmonth = 1
+startday   = 1
+
+leftbars   = input(defval = 20, title="Left Bars (significancia)", minval = 5, maxval = 50)
+rightbars  = input(defval = 3,  title="Right Bars (confirmacion)", minval = 1, maxval = 20)
+PPnum      = input(defval = 2,  title="Number of Pivot Points to check", minval = 2, maxval = 6)
+utcol      = input(defval = color.lime, title = "Colors", inline = "tcol")
+dtcol      = input(defval = color.red,  title = "", inline = "tcol")
+showfill   = input(defval = true, title = "Mostrar fill precio<->envolvente")
+filltransp = input(defval = 85, title = "Transparencia del fill", minval = 0, maxval = 100)
+showenv    = input(defval = true, title = "Mostrar envolventes")
+envLen     = input(defval = 10, title = "Velas para las envolventes (alcista y bajista)", minval = 1)
+
+starttime = timestamp(startyear, startmonth, startday, 0, 0, 0)
+
+float ph = pivothigh(leftbars, rightbars)
+float pl = pivotlow(leftbars, rightbars)
+
+var tval = array.new_float(PPnum)
+var tpos = array.new_int(PPnum)
+var bval = array.new_float(PPnum)
+var bpos = array.new_int(PPnum)
+
+add_to_array(apointer1, apointer2, val) =>
+    array.unshift(apointer1, val)
+    array.unshift(apointer2, bar_index)
+    array.pop(apointer1)
+    array.pop(apointer2)
+
+if ph
+    add_to_array(tval, tpos, ph)
+if pl
+    add_to_array(bval, bpos, pl)
+
+maxline = 3
+
+// ancla/pendiente de la linea alcista vigente (para envolvente/fill).
+// Persistente: solo se recalcula cuando confirma un pivote bajo nuevo,
+// y se apaga al instante (O(1) por barra) cuando el precio la rompe.
+var float cur_anchor_val = na
+var int   cur_anchor_pos = na
+var float cur_slope      = na
+
+// idem para la linea bajista vigente
+var float cur_anchor_val_dn = na
+var int   cur_anchor_pos_dn = na
+var float cur_slope_dn      = na
+
+// --- 1) chequeo de ruptura, barato: corre TODAS las barras ---
+if not na(cur_anchor_pos)
+    proj = cur_anchor_val + cur_slope * (bar_index - cur_anchor_pos)
+    if close < proj
+        cur_anchor_val := na
+        cur_anchor_pos := na
+        cur_slope      := na
+
+if not na(cur_anchor_pos_dn)
+    proj_dn = cur_anchor_val_dn + cur_slope_dn * (bar_index - cur_anchor_pos_dn)
+    if close > proj_dn
+        cur_anchor_val_dn := na
+        cur_anchor_pos_dn := na
+        cur_slope_dn      := na
+
+// --- 2) busqueda/creacion de lineas alcistas: solo con pivote bajo nuevo ---
+if time >= starttime and pl
+    countlinelo = 0
+    for p1 = 0 to PPnum - 2
+        if countlinelo >= maxline
+            break
+        uv1 = 0.0
+        uv2 = 0.0
+        up1 = 0
+        up2 = 0
+        for p2 = PPnum - 1 to p1 + 1
+            val1 = array.get(bval, p1)
+            val2 = array.get(bval, p2)
+            pos1 = array.get(bpos, p1)
+            pos2 = array.get(bpos, p2)
+            if val1 > val2
+                diff  = (val1 - val2) / (pos1 - pos2)
+                hline = val2 + diff
+                lloc  = bar_index
+                valid = true
+                for x = pos2 + 1 - rightbars to bar_index
+                    if close[bar_index - x] < hline
+                        valid := false
+                        break
+                    lloc  := x
+                    hline := hline + diff
+                if valid
+                    uv1 := hline - diff
+                    uv2 := val2
+                    up1 := lloc
+                    up2 := pos2
+                    break
+
+        if up1 != 0 and up2 != 0
+            countlinelo += 1
+            line.new(up2 - rightbars, uv2, up1, uv1, color = utcol)
+            if countlinelo == 1
+                cur_anchor_pos := up2 - rightbars
+                cur_anchor_val := uv2
+                cur_slope      := (uv1 - uv2) / (up1 - (up2 - rightbars))
+
+// --- 3) busqueda/creacion de lineas bajistas: solo con pivote alto nuevo ---
+if time >= starttime and ph
+    countlinehi = 0
+    for p1 = 0 to PPnum - 2
+        if countlinehi >= maxline
+            break
+        dv1 = 0.0
+        dv2 = 0.0
+        dp1 = 0
+        dp2 = 0
+        for p2 = PPnum - 1 to p1 + 1
+            val1 = array.get(tval, p1)
+            val2 = array.get(tval, p2)
+            pos1 = array.get(tpos, p1)
+            pos2 = array.get(tpos, p2)
+            if val1 < val2
+                diff  = (val2 - val1) / float(pos1 - pos2)
+                hline = val2 - diff
+                lloc  = bar_index
+                valid = true
+                for x = pos2 + 1 - rightbars to bar_index
+                    if close[bar_index - x] > hline
+                        valid := false
+                        break
+                    lloc  := x
+                    hline := hline - diff
+                if valid
+                    dv1 := hline + diff
+                    dv2 := val2
+                    dp1 := lloc
+                    dp2 := pos2
+                    break
+
+        if dp1 != 0 and dp2 != 0
+            countlinehi += 1
+            line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol)
+            if countlinehi == 1
+                cur_anchor_pos_dn := dp2 - rightbars
+                cur_anchor_val_dn := dv2
+                cur_slope_dn      := (dv1 - dv2) / (dp1 - (dp2 - rightbars))
+
+// --- proyeccion vela a vela de cada linea vigente (na si no hay linea activa) ---
+float trend_series    = na
+if not na(cur_anchor_pos) and not na(cur_slope) and bar_index >= cur_anchor_pos
+    trend_series := cur_anchor_val + cur_slope * (bar_index - cur_anchor_pos)
+
+float trend_series_dn = na
+if not na(cur_anchor_pos_dn) and not na(cur_slope_dn) and bar_index >= cur_anchor_pos_dn
+    trend_series_dn := cur_anchor_val_dn + cur_slope_dn * (bar_index - cur_anchor_pos_dn)
+
+// --- envolventes ---
+lowestN  = lowest(low, envLen)
+highestN = highest(high, envLen)
+
+envAlcista = na(trend_series)    ? na : min(lowestN, trend_series)
+envBajista = na(trend_series_dn) ? na : max(highestN, trend_series_dn)
+
+// --- estado de tendencia: segun que linea esta vigente; si ambas o ninguna, prevalece la anterior ---
+upActive = not na(trend_series)
+dnActive = not na(trend_series_dn)
+
+var bool isAlcista = na
+if upActive and not dnActive
+    isAlcista := true
+if dnActive and not upActive
+    isAlcista := false
+
+// --- plots de las envolventes ---
+plot(showenv ? envAlcista : na, title="Envolvente Alcista", color=utcol, style=plot.style_linebr, linewidth=1)
+plot(showenv ? envBajista : na, title="Envolvente Bajista", color=dtcol, style=plot.style_linebr, linewidth=1)
+
+// --- fill: alcista -> envolvente alcista a precio (verde); bajista -> envolvente bajista a precio (rojo) ---
+fillBase = na(isAlcista) ? na : (isAlcista ? envAlcista : envBajista)
+fillOn   = showfill and not na(fillBase)
+
+p_env_base  = plot(fillOn ? fillBase : na, title="Fill Base", color=color.new(color.gray, 100))
+p_env_price = plot(fillOn ? close    : na, title="Fill Price", color=color.new(color.gray, 100))
+
+fillcol = isAlcista ? color.new(color.lime, filltransp) : color.new(color.red, filltransp)
+fill(p_env_base, p_env_price, color = fillOn ? fillcol : na)
