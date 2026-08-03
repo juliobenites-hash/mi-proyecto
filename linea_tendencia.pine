@@ -112,10 +112,10 @@ if time >= starttime and pl
                 // reemplaza a la primaria anterior: si todavia no se habia roto, se congela aqui
                 if not na(cur_anchor_pos)
                     line.set_extend(up_primary, extend.none)
-                up_primary     := line.new(up2 - rightbars, uv2, up1, uv1, color = utcol, extend = extend.right)
                 cur_anchor_pos := up2 - rightbars
                 cur_anchor_val := uv2
                 cur_slope      := (uv1 - uv2) / (up1 - (up2 - rightbars))
+                up_primary     := line.new(up2 - rightbars, uv2, up1, uv1, color = utcol, extend = extend.right)
             else
                 line.new(up2 - rightbars, uv2, up1, uv1, color = utcol)
 
@@ -158,10 +158,10 @@ if time >= starttime and ph
                 // reemplaza a la primaria anterior: si todavia no se habia roto, se congela aqui
                 if not na(cur_anchor_pos_dn)
                     line.set_extend(dn_primary, extend.none)
-                dn_primary        := line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol, extend = extend.right)
                 cur_anchor_pos_dn := dp2 - rightbars
                 cur_anchor_val_dn := dv2
                 cur_slope_dn      := (dv1 - dv2) / (dp1 - (dp2 - rightbars))
+                dn_primary        := line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol, extend = extend.right)
             else
                 line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol)
 
