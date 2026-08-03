@@ -1,0 +1,86 @@
+//@version=6
+indicator("Heiken Ashi Smoothed", shorttitle = "HA Smoothed", overlay = true)
+
+// ============================================================================
+// Inputs
+// ============================================================================
+maTypeOptions = "EMA/SMA/WMA/RMA"
+maType   = input.string("EMA", "Tipo de media", options = ["EMA", "SMA", "WMA", "RMA"], group = "Suavizado")
+len1     = input.int(10, "Suavizado del precio (antes de HA)", minval = 1, group = "Suavizado")
+len2     = input.int(10, "Suavizado de las velas HA (después)", minval = 1, group = "Suavizado")
+
+showSignal   = input.bool(true, "Mostrar línea de señal", group = "Señal")
+signalLen    = input.int(3, "Período línea de señal", minval = 1, group = "Señal")
+
+alertOnFlip  = input.bool(true, "Alertar en cambio de color", group = "Alertas")
+
+colorUp   = input.color(color.new(color.lime, 0),  "Color alcista", group = "Estilo")
+colorDown = input.color(color.new(color.red, 0),   "Color bajista", group = "Estilo")
+
+// ============================================================================
+// Función de suavizado según tipo seleccionado
+// ============================================================================
+ma(src, len) =>
+    switch maType
+        "EMA" => ta.ema(src, len)
+        "SMA" => ta.sma(src, len)
+        "WMA" => ta.wma(src, len)
+        "RMA" => ta.rma(src, len)
+        => ta.ema(src, len)
+
+// ============================================================================
+// Paso 1: suavizar el precio fuente (open, high, low, close) antes de
+//         calcular las velas Heiken Ashi
+// ============================================================================
+o = ma(open,  len1)
+h = ma(high,  len1)
+l = ma(low,   len1)
+c = ma(close, len1)
+
+// ============================================================================
+// Paso 2: calcular Heiken Ashi a partir del precio ya suavizado
+// ============================================================================
+haClose = (o + h + l + c) / 4.0
+var float haOpen = na
+haOpen := na(haOpen[1]) ? (o + c) / 2.0 : (haOpen[1] + haClose[1]) / 2.0
+haHigh  = math.max(h, math.max(haOpen, haClose))
+haLow   = math.min(l, math.min(haOpen, haClose))
+
+// ============================================================================
+// Paso 3: suavizar nuevamente el open/close de las velas HA resultantes
+//         (reduce aún más el ruido, es el paso que distingue la variante
+//         "smoothed" de una Heiken Ashi normal)
+// ============================================================================
+o2 = ma(haOpen,  len2)
+c2 = ma(haClose, len2)
+h2 = math.max(haHigh, math.max(o2, c2))
+l2 = math.min(haLow,  math.min(o2, c2))
+
+bullish = c2 > o2
+candleColor = bullish ? colorUp : colorDown
+
+plotcandle(o2, h2, l2, c2, title = "HA Smoothed", color = candleColor, wickcolor = candleColor, bordercolor = candleColor)
+
+// ============================================================================
+// Línea de señal opcional (media de la HA suavizada, útil para timing de
+// entrada/salida sobre la propia serie ya suavizada)
+// ============================================================================
+signalLine = showSignal ? ma(c2, signalLen) : na
+plot(signalLine, title = "Señal", color = color.new(color.yellow, 0), linewidth = 1)
+
+// ============================================================================
+// Alertas de cambio de tendencia (flip de color)
+// ============================================================================
+flipUp   = bullish and not bullish[1]
+flipDown = not bullish and bullish[1]
+
+if alertOnFlip and flipUp
+    alert("HA Smoothed: cambio a ALCISTA en " + syminfo.ticker, alert.freq_once_per_bar_close)
+if alertOnFlip and flipDown
+    alert("HA Smoothed: cambio a BAJISTA en " + syminfo.ticker, alert.freq_once_per_bar_close)
+
+plotshape(flipUp,   title = "Flip alcista", style = shape.triangleup,   location = location.belowbar, color = colorUp,   size = size.tiny)
+plotshape(flipDown, title = "Flip bajista", style = shape.triangledown, location = location.abovebar, color = colorDown, size = size.tiny)
+
+alertcondition(flipUp,   title = "HA Smoothed - Flip alcista", message = "Heiken Ashi Smoothed cambió a alcista")
+alertcondition(flipDown, title = "HA Smoothed - Flip bajista", message = "Heiken Ashi Smoothed cambió a bajista")
