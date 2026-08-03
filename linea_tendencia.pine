@@ -44,16 +44,22 @@ maxline = 3
 var float cur_anchor_val = na
 var int   cur_anchor_pos = na
 var float cur_slope      = na
+var line  up_primary     = na  // unico rayo (extend.right) vigente del lado alcista
 
 // idem para la linea bajista vigente
 var float cur_anchor_val_dn = na
 var int   cur_anchor_pos_dn = na
 var float cur_slope_dn      = na
+var line  dn_primary        = na  // unico rayo (extend.right) vigente del lado bajista
 
 // --- 1) chequeo de ruptura, barato: corre TODAS las barras ---
+// al romperse, el rayo primario se congela (deja de extenderse) y queda
+// como marca historica fija en vez de seguir creciendo para siempre.
 if not na(cur_anchor_pos)
     proj = cur_anchor_val + cur_slope * (bar_index - cur_anchor_pos)
     if close < proj
+        line.set_extend(up_primary, extend.none)
+        line.set_xy2(up_primary, bar_index, proj)
         cur_anchor_val := na
         cur_anchor_pos := na
         cur_slope      := na
@@ -61,6 +67,8 @@ if not na(cur_anchor_pos)
 if not na(cur_anchor_pos_dn)
     proj_dn = cur_anchor_val_dn + cur_slope_dn * (bar_index - cur_anchor_pos_dn)
     if close > proj_dn
+        line.set_extend(dn_primary, extend.none)
+        line.set_xy2(dn_primary, bar_index, proj_dn)
         cur_anchor_val_dn := na
         cur_anchor_pos_dn := na
         cur_slope_dn      := na
@@ -100,11 +108,16 @@ if time >= starttime and pl
 
         if up1 != 0 and up2 != 0
             countlinelo += 1
-            line.new(up2 - rightbars, uv2, up1, uv1, color = utcol, extend = extend.right)
             if countlinelo == 1
+                // reemplaza a la primaria anterior: si todavia no se habia roto, se congela aqui
+                if not na(cur_anchor_pos)
+                    line.set_extend(up_primary, extend.none)
+                up_primary     := line.new(up2 - rightbars, uv2, up1, uv1, color = utcol, extend = extend.right)
                 cur_anchor_pos := up2 - rightbars
                 cur_anchor_val := uv2
                 cur_slope      := (uv1 - uv2) / (up1 - (up2 - rightbars))
+            else
+                line.new(up2 - rightbars, uv2, up1, uv1, color = utcol)
 
 // --- 3) busqueda/creacion de lineas bajistas: solo con pivote alto nuevo ---
 if time >= starttime and ph
@@ -141,11 +154,16 @@ if time >= starttime and ph
 
         if dp1 != 0 and dp2 != 0
             countlinehi += 1
-            line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol, extend = extend.right)
             if countlinehi == 1
+                // reemplaza a la primaria anterior: si todavia no se habia roto, se congela aqui
+                if not na(cur_anchor_pos_dn)
+                    line.set_extend(dn_primary, extend.none)
+                dn_primary        := line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol, extend = extend.right)
                 cur_anchor_pos_dn := dp2 - rightbars
                 cur_anchor_val_dn := dv2
                 cur_slope_dn      := (dv1 - dv2) / (dp1 - (dp2 - rightbars))
+            else
+                line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol)
 
 // --- proyeccion vela a vela de cada linea vigente (na si no hay linea activa) ---
 float trend_series    = na
