@@ -75,7 +75,7 @@ if time >= starttime and pl
         uv2 = 0.0
         up1 = 0
         up2 = 0
-        for p2 = PPnum - 1 to p1 + 1
+        for p2 = p1 + 1 to PPnum - 1
             val1 = array.get(bval, p1)
             val2 = array.get(bval, p2)
             pos1 = array.get(bpos, p1)
@@ -100,7 +100,7 @@ if time >= starttime and pl
 
         if up1 != 0 and up2 != 0
             countlinelo += 1
-            line.new(up2 - rightbars, uv2, up1, uv1, color = utcol)
+            line.new(up2 - rightbars, uv2, up1, uv1, color = utcol, extend = extend.right)
             if countlinelo == 1
                 cur_anchor_pos := up2 - rightbars
                 cur_anchor_val := uv2
@@ -116,7 +116,7 @@ if time >= starttime and ph
         dv2 = 0.0
         dp1 = 0
         dp2 = 0
-        for p2 = PPnum - 1 to p1 + 1
+        for p2 = p1 + 1 to PPnum - 1
             val1 = array.get(tval, p1)
             val2 = array.get(tval, p2)
             pos1 = array.get(tpos, p1)
@@ -141,7 +141,7 @@ if time >= starttime and ph
 
         if dp1 != 0 and dp2 != 0
             countlinehi += 1
-            line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol)
+            line.new(dp2 - rightbars, dv2, dp1, dv1, color = dtcol, extend = extend.right)
             if countlinehi == 1
                 cur_anchor_pos_dn := dp2 - rightbars
                 cur_anchor_val_dn := dv2
